@@ -120,6 +120,6 @@ In case you are interested in, here is Lumirelle's personal configrations and se
 Dev Tools
 
   - [Mise](https://mise.jdx.dev) - Your dev environment, prepped and ready
-  - [HK](https://hk.jdx.dev) - Fast, powerful, and flexible hook management for modern development workflows
+  - [hk](https://hk.jdx.dev) - Fast, powerful, and flexible hook management for modern development workflows
   - [Nub.js](https://nubjs.com) - The all-in-one JavaScript toolkit that augments Node.js instead of trying to replace it
   - ...
