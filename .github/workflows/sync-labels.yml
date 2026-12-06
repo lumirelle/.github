@@ -1,0 +1,105 @@
+name: Sync labels
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/labels.yml
+      - .github/workflows/sync-labels.yml
+  schedule:
+    # Catch repositories created after the last run.
+    - cron: '0 0 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-labels
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    name: Sync labels to repositories
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Sync
+        shell: bash
+        env:
+          # Classic PAT with `repo` scope, or fine-grained PAT with
+          # Issues (read/write) + Metadata (read) on all repositories.
+          GH_TOKEN: ${{ secrets.LABEL_SYNC_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${GH_TOKEN:-}" ]]; then
+            echo "::error::Missing LABEL_SYNC_TOKEN. Add a PAT with access to all repositories as a repository secret."
+            exit 1
+          fi
+
+          # Parse labels.yml into tab-separated records before touching any repository.
+          labels="$(yq -r '.[] | [.name, .color, .description // ""] | @tsv' .github/labels.yml)"
+          if [[ -z "$labels" ]]; then
+            echo "::error::.github/labels.yml contains no labels."
+            exit 1
+          fi
+
+          mapfile -t repos < <(
+            gh repo list "$OWNER" --limit 1000 --source --no-archived \
+              --json name,hasIssuesEnabled \
+              --jq '.[] | select(.hasIssuesEnabled) | .name'
+          )
+
+          if [[ ${#repos[@]} -eq 0 ]]; then
+            echo "::error::No repositories found for $OWNER."
+            exit 1
+          fi
+
+          echo "Syncing $(wc -l <<< "$labels") labels to ${#repos[@]} repositories."
+
+          failed=0
+          for repo in "${repos[@]}"; do
+            full_name="$OWNER/$repo"
+            echo "::group::$full_name"
+
+            # Merge the old space-separated template label into needs-triage.
+            if ! existing="$(gh label list -R "$full_name" --limit 1000 --json name --jq '.[].name')"; then
+              echo "::warning::Failed to list labels in $full_name"
+              failed=1
+              echo "::endgroup::"
+              continue
+            fi
+            if grep -Fxq 'pending triage' <<< "$existing" \
+              && ! grep -Fxq 'needs-triage' <<< "$existing"; then
+              echo "Renaming 'pending triage' to 'needs-triage'"
+              if ! gh label edit 'pending triage' --name 'needs-triage' -R "$full_name"; then
+                echo "::warning::Failed to rename 'pending triage' in $full_name"
+                failed=1
+              fi
+            fi
+
+            while IFS=$'\t' read -r name color description; do
+              if [[ -z "$name" || ! "$color" =~ ^[0-9a-fA-F]{6}$ ]]; then
+                echo "::error::Invalid label entry in .github/labels.yml: '$name' / '$color'"
+                failed=1
+                continue
+              fi
+
+              echo "  $name"
+              if ! gh label create "$name" --color "$color" --description "$description" --force -R "$full_name" >/dev/null; then
+                echo "::warning::Failed to sync '$name' to $full_name"
+                failed=1
+              fi
+            done <<< "$labels"
+
+            echo "::endgroup::"
+          done
+
+          if [[ "$failed" -ne 0 ]]; then
+            echo "::error::Some labels could not be synced."
+            exit 1
+          fi

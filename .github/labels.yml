@@ -1,0 +1,24 @@
+# Labels synced to every repository by .github/workflows/sync-labels.yml.
+# The workflow creates or updates these labels but never deletes other labels.
+# The default triage roles come from Matt Pocock's skills:
+# https://github.com/mattpocock/skills/blob/main/skills/engineering/setup-matt-pocock-skills/SKILL.md
+
+- name: needs-triage
+  color: 'fbca04'
+  description: Maintainer needs to evaluate
+
+- name: needs-info
+  color: 'aaaaaa'
+  description: Waiting on reporter for more information
+
+- name: ready-for-agent
+  color: '0e8a16'
+  description: Fully specified, ready for an AFK agent
+
+- name: ready-for-human
+  color: '0e8a16'
+  description: Needs human implementation
+
+- name: wontfix
+  color: 'ffffff'
+  description: This will not be worked on
