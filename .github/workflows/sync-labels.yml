@@ -8,7 +8,7 @@ on:
       - .github/workflows/sync-labels.yml
   schedule:
     # Catch repositories created after the last run.
-    - cron: '0 0 * * 1'
+    - cron: "0 0 * * 1"
   workflow_dispatch:
 
 permissions:
